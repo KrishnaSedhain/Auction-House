@@ -1,4 +1,4 @@
-package auctionhouse;
+package bank;
 
 public class Item {
     private String itemId;
