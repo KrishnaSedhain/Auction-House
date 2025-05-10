@@ -1,6 +1,7 @@
+package agent;
+
 import auctionhouse.Item;
 import javafx.application.Application;
-import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -25,7 +26,7 @@ public class AgentGUI extends Application {
         Stage dialog = new Stage();
         dialog.initOwner(owner);
         dialog.initModality(Modality.APPLICATION_MODAL);
-        dialog.setTitle("Agent Configuration");
+        dialog.setTitle("agent.Agent Configuration");
 
         // Build form
         GridPane grid = new GridPane();
@@ -39,7 +40,7 @@ public class AgentGUI extends Application {
         Label portLabel      = new Label("Bank Port:");
         TextField portField  = new TextField("9625");
 
-        Label nameLabel      = new Label("Agent Name:");
+        Label nameLabel      = new Label("agent.Agent Name:");
         TextField nameField  = new TextField("Alice");
 
         Label balLabel       = new Label("Initial Balance:");

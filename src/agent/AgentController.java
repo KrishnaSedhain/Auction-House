@@ -1,3 +1,5 @@
+package agent;
+
 import auctionhouse.Item;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
@@ -50,14 +52,14 @@ public class AgentController {
         // Show only descriptive name, not ID
         TableColumn<Item, String> nameCol = new TableColumn<>("Item Name");
         nameCol.setCellValueFactory(new PropertyValueFactory<>("description"));
-        TableColumn<Item, Double> minBidCol = new TableColumn<>("Min Bid");
+        TableColumn<Item, Double> minBidCol = new TableColumn<>("Min agent.Bid");
         minBidCol.setCellValueFactory(new PropertyValueFactory<>("minBid"));
-        TableColumn<Item, Double> currentBidCol = new TableColumn<>("Current Bid");
+        TableColumn<Item, Double> currentBidCol = new TableColumn<>("Current agent.Bid");
         currentBidCol.setCellValueFactory(new PropertyValueFactory<>("currentBid"));
         itemTableView.getColumns().addAll(nameCol, minBidCol, currentBidCol);
 
         bidAmountField = new TextField();
-        placeBidButton = new Button("Place Bid");
+        placeBidButton = new Button("Place agent.Bid");
         placeBidButton.setOnAction(e -> {
             String selectedAccount = auctionHouseListView.getSelectionModel().getSelectedItem();
             Item selectedItem = itemTableView.getSelectionModel().getSelectedItem();
@@ -91,7 +93,7 @@ public class AgentController {
         root.setLeft(auctionHouseListView);
         VBox center = new VBox(10);
         center.getChildren().add(itemTableView);
-        HBox bidBox = new HBox(5, new Label("Bid Amount:"), bidAmountField, placeBidButton);
+        HBox bidBox = new HBox(5, new Label("agent.Bid Amount:"), bidAmountField, placeBidButton);
         center.getChildren().add(bidBox);
         root.setCenter(center);
         VBox bottom = new VBox(5, totalBalanceLabel, availableBalanceLabel, notificationArea);
@@ -99,7 +101,7 @@ public class AgentController {
 
         Scene scene = new Scene(root, 800, 600);
         primaryStage.setScene(scene);
-        primaryStage.setTitle("Auction Agent - " + agent.getName());
+        primaryStage.setTitle("Auction agent.Agent - " + agent.getName());
         primaryStage.show();
 
         refreshAuctionHouses(); // Initial load

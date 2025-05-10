@@ -1,6 +1,6 @@
-import agent.AgentController;
+package agent;
+
 import agent.AuctionHouseConnection;
-import agent.Bid;
 import auctionhouse.Item;
 import bank.AuctionHouseInfo;
 
@@ -133,12 +133,12 @@ public class Agent {
                 String bidId = parts[2];
                 activeBids.get(itemId).setBidId(bidId);
                 activeBids.get(itemId).setStatus("accepted");
-                controller.showNotification("Bid accepted on " + itemId + ", bid ID: " + bidId);
+                controller.showNotification("agent.Bid accepted on " + itemId + ", bid ID: " + bidId);
                 break;
             case "REJECTED":
                 String reason = String.join(" ", Arrays.copyOfRange(parts, 2, parts.length));
                 activeBids.remove(parts[1]);
-                controller.showNotification("Bid rejected on " + parts[1] + ": " + reason);
+                controller.showNotification("agent.Bid rejected on " + parts[1] + ": " + reason);
                 break;
             case "OUTBID":
                 activeBids.remove(parts[1]);

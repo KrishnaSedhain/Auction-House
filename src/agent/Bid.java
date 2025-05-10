@@ -1,3 +1,5 @@
+package agent;
+
 public class Bid {
     private String auctionHouseAccount;
     private String itemId;
