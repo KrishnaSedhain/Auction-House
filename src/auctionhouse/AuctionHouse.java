@@ -1,7 +1,5 @@
 package auctionhouse;
 
-import agent.Item;
-
 import java.io.*;
 import java.net.*;
 import java.util.*;

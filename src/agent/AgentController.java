@@ -1,5 +1,6 @@
 package agent;
 
+import auctionhouse.Item;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;

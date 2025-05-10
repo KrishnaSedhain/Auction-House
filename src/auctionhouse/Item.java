@@ -1,4 +1,4 @@
-package agent;
+package auctionhouse;
 
 public class Item {
     private String itemId;
