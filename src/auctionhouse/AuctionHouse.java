@@ -1,6 +1,6 @@
 package auctionhouse;
 
-import bank.Item;
+import agent.Item;
 
 import java.io.*;
 import java.net.*;

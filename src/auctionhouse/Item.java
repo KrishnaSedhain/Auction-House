@@ -1,4 +1,4 @@
-package bank;
+package agent;
 
 public class Item {
     private String itemId;
