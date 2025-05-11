@@ -28,6 +28,7 @@ public class AgentController {
     private Label availableBalanceLabel;
     private TextArea notificationArea;
     private Map<String, ObservableList<Item>> auctionItems = new HashMap<>();
+    private ObservableList<Item> wonItems = FXCollections.observableArrayList();
 
     public void setAgent(Agent agent) {
         this.agent = agent;
@@ -36,6 +37,33 @@ public class AgentController {
     @FXML
     public void initialize(Stage primaryStage) {
         auctionHouseListView = new ListView<>();
+        auctionHouseListView.setCellFactory(lv -> new ListCell<String>() {
+            @Override
+            protected void updateItem(String houseName, boolean empty) {
+                super.updateItem(houseName, empty);
+                setText((empty || houseName == null) ? null : houseName);
+            }
+        });
+        auctionHouseListView.setCellFactory(lv -> new ListCell<String>() {
+            @Override
+            protected void updateItem(String account, boolean empty) {
+                super.updateItem(account, empty);
+                if (empty || account == null) {
+                    setText(null);
+                    setDisable(false);
+                } else {
+                    String name = agent.getHouseName(account);
+                    String display = (name != null ? name : account);
+                    if (agent.isHouseInactive(account)) {
+                        display += " (Inactive)";
+                        setDisable(true);
+                    } else {
+                        setDisable(false);
+                    }
+                    setText(display);
+                }
+            }
+        });
         auctionHouseListView.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
             if (newVal != null) {
                 ObservableList<Item> items = auctionItems.getOrDefault(newVal, FXCollections.observableArrayList());
@@ -52,29 +80,65 @@ public class AgentController {
         // Show only descriptive name, not ID
         TableColumn<Item, String> nameCol = new TableColumn<>("Item Name");
         nameCol.setCellValueFactory(new PropertyValueFactory<>("description"));
-        TableColumn<Item, Double> minBidCol = new TableColumn<>("Min agent.Bid");
+        TableColumn<Item, Double> minBidCol = new TableColumn<>("Min Bid");
         minBidCol.setCellValueFactory(new PropertyValueFactory<>("minBid"));
-        TableColumn<Item, Double> currentBidCol = new TableColumn<>("Current agent.Bid");
+        TableColumn<Item, Double> currentBidCol = new TableColumn<>("Current Bid");
         currentBidCol.setCellValueFactory(new PropertyValueFactory<>("currentBid"));
         itemTableView.getColumns().addAll(nameCol, minBidCol, currentBidCol);
 
+        TableView<Item> wonTableView = new TableView<>();
+        TableColumn<Item, String> wonNameCol = new TableColumn<>("Won Item");
+        wonNameCol.setCellValueFactory(new PropertyValueFactory<>("description"));
+        TableColumn<Item, Double> wonPriceCol = new TableColumn<>("Final Price");
+        wonPriceCol.setCellValueFactory(new PropertyValueFactory<>("currentBid"));
+        wonTableView.getColumns().addAll(wonNameCol, wonPriceCol);
+        wonTableView.setItems(wonItems);
+
+        Label wonItemsLabel = new Label("Items You've Won:");
+        VBox wonSection = new VBox(5, wonItemsLabel, wonTableView);
+        availableBalanceLabel = new Label("Available Balance: 0");
         bidAmountField = new TextField();
-        placeBidButton = new Button("Place agent.Bid");
+        placeBidButton = new Button("Place Bid");
         placeBidButton.setOnAction(e -> {
-            String selectedAccount = auctionHouseListView.getSelectionModel().getSelectedItem();
-            Item selectedItem = itemTableView.getSelectionModel().getSelectedItem();
-            if (selectedAccount != null && selectedItem != null) {
+            String selectedHouse = auctionHouseListView.getSelectionModel().getSelectedItem();
+            Item selectedItem  = itemTableView.getSelectionModel().getSelectedItem();
+            if (selectedHouse != null && selectedHouse.endsWith("(Inactive)")) {
+                showNotification("Cannot place bid: Auction house is inactive.");
+                return;
+            }
+            if (selectedItem != null && "closed".equals(selectedItem.getStatus())) {
+                showNotification("Cannot place bid: Item auction is closed.");
+                return;
+            }
+            if (selectedHouse != null && selectedItem != null) {
                 try {
                     double amount = Double.parseDouble(bidAmountField.getText());
-                    agent.placeBid(selectedAccount, selectedItem.getItemId(), amount);
+                    // 1. Ensure bid meets minimum bid requirement
+                    if (amount < selectedItem.getMinBid()) {
+                        showNotification("Bid must be at least the minimum bid ($"
+                                + selectedItem.getMinBid() + ").");
+                        return;
+                    }
+                    // 2. Ensure bid exceeds current highest bid
+                    if (amount <= selectedItem.getCurrentBid()) {
+                        showNotification("Your bid must be higher than the current bid ($"
+                                + selectedItem.getCurrentBid() + ").");
+                        return;
+                    }
+                    // 3. Ensure the bid does not exceed the agent’s available balance
+                    if (amount > agent.getAvailableBalance()) {
+                        showNotification("Insufficient funds: bid exceeds your available balance.");
+                        return;
+                    }
+                    // All validations passed – place the bid
+                    agent.placeBid(selectedHouse, selectedItem.getItemId(), amount);
                     bidAmountField.clear();
                 } catch (NumberFormatException ex) {
-                    showNotification("Invalid bid amount");
+                    showNotification("Invalid bid amount.");
                 }
             }
         });
 
-        totalBalanceLabel = new Label("Total Balance: 0");
         availableBalanceLabel = new Label("Available Balance: 0");
         notificationArea = new TextArea();
         notificationArea.setEditable(false);
@@ -96,9 +160,11 @@ public class AgentController {
         HBox bidBox = new HBox(5, new Label("agent.Bid Amount:"), bidAmountField, placeBidButton);
         center.getChildren().add(bidBox);
         root.setCenter(center);
-        VBox bottom = new VBox(5, totalBalanceLabel, availableBalanceLabel, notificationArea);
+        VBox bottom = new VBox(5, availableBalanceLabel, notificationArea);
         root.setBottom(bottom);
-
+        VBox activeItemsSection = new VBox(10, itemTableView, new HBox(5, new Label("Bid Amount:"), bidAmountField, placeBidButton));
+        HBox centerLayout = new HBox(20, activeItemsSection, wonSection);
+        root.setCenter(centerLayout);
         Scene scene = new Scene(root, 800, 600);
         primaryStage.setScene(scene);
         primaryStage.setTitle("Auction agent.Agent - " + agent.getName());
@@ -106,24 +172,55 @@ public class AgentController {
 
         refreshAuctionHouses(); // Initial load
     }
-
-    public void updateAuctionHouses(List<String> accounts) {
-        Platform.runLater(() -> auctionHouseListView.getItems().setAll(accounts));
+    public void refreshAuctionHouseList() {
+        Platform.runLater(() -> auctionHouseListView.refresh());
+    }
+    public void updateAuctionHouses(List<String> houseNames) {
+        Platform.runLater(() -> {
+            auctionHouseListView.getItems().setAll(houseNames);
+            // clear selection if the previously selected name no longer exists
+            String prev = auctionHouseListView.getSelectionModel().getSelectedItem();
+            if (prev != null && !houseNames.contains(prev)) {
+                auctionHouseListView.getSelectionModel().clearSelection();
+                itemTableView.getItems().clear();
+                bidAmountField.clear();
+            }
+        });
     }
 
-    public void updateItems(String account, List<Item> items) {
-        ObservableList<Item> observableItems = FXCollections.observableArrayList(items);
-        auctionItems.put(account, observableItems);
-        String selected = auctionHouseListView.getSelectionModel().getSelectedItem();
-        if (selected != null && selected.equals(account)) {
-            Platform.runLater(() -> itemTableView.setItems(observableItems));
+    public void updateItems(String houseName, List<Item> items) {
+        ObservableList<Item> obs = FXCollections.observableArrayList(items);
+        auctionItems.put(houseName, obs);
+        String sel = auctionHouseListView.getSelectionModel().getSelectedItem();
+        if (houseName.equals(sel)) {
+            Platform.runLater(() -> itemTableView.setItems(obs));
         }
     }
 
     public void updateBalance(double total, double available) {
         Platform.runLater(() -> {
-            totalBalanceLabel.setText("Total Balance: " + total);
+            // Removed updating totalBalanceLabel
             availableBalanceLabel.setText("Available Balance: " + available);
+        });
+    }
+    // AgentController.java – helper to handle closed item in the UI
+    public void closeItemInUI(String auctionAccount, String itemId, boolean wonByAgent) {
+        Platform.runLater(() -> {
+            // Find the item in the active items list for the given auction house
+            ObservableList<Item> list = auctionItems.get(auctionAccount);
+            if (list == null) return;
+            Item itemToClose = list.stream()
+                    .filter(it -> it.getItemId().equals(itemId))
+                    .findFirst()
+                    .orElse(null);
+            if (itemToClose != null) {
+                // Remove the item from the active items list (it’s no longer available for bidding)
+                list.remove(itemToClose);
+                // If this agent won the item, add it to the wonItems list
+                if (wonByAgent) {
+                    wonItems.add(itemToClose);
+                }
+            }
         });
     }
 
@@ -140,6 +237,17 @@ public class AgentController {
                 showNotification("Failed to refresh auction houses: " + e.getMessage());
             }
         }).start();
+    }
+
+    public void markHouseInactive(String houseAccount) {
+        Platform.runLater(() -> {
+            auctionHouseListView.refresh();
+            String selected = auctionHouseListView.getSelectionModel().getSelectedItem();
+            if (selected != null && agent.isHouseInactive(selected)) {
+                placeBidButton.setDisable(true);
+                bidAmountField.setDisable(true);
+            }
+        });
     }
 
     private void checkBalance() {

@@ -17,10 +17,13 @@ public class Agent {
     private String accountNumber;
     private Socket bankSocket;
     private PrintWriter bankOut;
+    private double availableBalance;
     private BufferedReader bankIn;
     private Map<String, AuctionHouseInfo> auctionHouses = new HashMap<>();
     private Map<String, AuctionHouseConnection> auctionConnections = new HashMap<>();
     private Map<String, Bid> activeBids = new HashMap<>();
+    private Map<String, String> houseNames = new HashMap<>();
+    private Set<String> inactiveHouses = new HashSet<>();
     AgentController controller;
 
     public Agent(String bankIp, int bankPort, String name, double initialBalance, AgentController controller) {
@@ -37,6 +40,7 @@ public class Agent {
             if (response.startsWith("ACCOUNT_NUMBER")) {
                 accountNumber = response.split(" ")[1];
                 controller.showNotification("Connected to bank, account: " + accountNumber);
+                this.availableBalance = initialBalance;  // initialize available balance
             } else {
                 throw new IOException("Failed to open account");
             }
@@ -44,11 +48,15 @@ public class Agent {
             throw new RuntimeException("Failed to connect to bank: " + e.getMessage());
         }
     }
-
+    public String getHouseName(String account) {
+        return houseNames.get(account);
+    }
     public String getName() {
         return name;
     }
-
+    public double getAvailableBalance() {
+        return availableBalance;
+    }
     public List<String> getAuctionHouses() throws IOException {
         bankOut.println("GET_AUCTION_HOUSES");
         String response = bankIn.readLine();
@@ -69,16 +77,16 @@ public class Agent {
         }
     }
 
-    public void connectToAuctionHouse(String account) throws IOException {
-        if (auctionConnections.containsKey(account)) return;
-        AuctionHouseInfo info = auctionHouses.get(account);
+    public void connectToAuctionHouse(String auctionAccount) throws IOException {
+        if (auctionConnections.containsKey(auctionAccount)) return;
+        AuctionHouseInfo info = auctionHouses.get(auctionAccount);
         if (info == null) throw new IOException("Unknown auction house");
         Socket socket = new Socket(info.host, info.port);
         PrintWriter out = new PrintWriter(socket.getOutputStream(), true);
         BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
         out.println("AGENT " + accountNumber);
-        AuctionHouseConnection conn = new AuctionHouseConnection(socket, out, in, this, account);
-        auctionConnections.put(account, conn);
+        AuctionHouseConnection conn = new AuctionHouseConnection(socket, out, in, this, auctionAccount);
+        auctionConnections.put(auctionAccount, conn);
         new Thread(conn).start();
         out.println("GET_ITEMS");
     }
@@ -100,7 +108,8 @@ public class Agent {
             String[] parts = response.split(" ");
             double total = Double.parseDouble(parts[1]);
             double available = Double.parseDouble(parts[2]);
-            controller.updateBalance(total, available);
+            this.availableBalance = available;               // update stored available balance
+            controller.updateBalance(total, available);      // refresh GUI label
         }
     }
 
@@ -120,46 +129,84 @@ public class Agent {
         }
     }
 
-    void handleMessage(String account, String message) {
+    void handleMessage(String auctionAccount, String message) {
         String[] parts = message.split(" ");
         switch (parts[0]) {
+            case "HOUSE_NAME":
+                // Extract the name (the rest of the message)
+                String houseName = message.substring("HOUSE_NAME ".length());
+                houseNames.put(auctionAccount, houseName);
+                // Update GUI (refresh house list labels)
+                controller.refreshAuctionHouseList();
+                break;
             case "ITEMS":
                 List<Item> items = parseItems(message);
-                controller.updateItems(account, items);
+                controller.updateItems(auctionAccount, items);
                 break;
             case "ACCEPTED":
                 String itemId = parts[1];
                 String bidId = parts[2];
                 activeBids.get(itemId).setBidId(bidId);
                 activeBids.get(itemId).setStatus("accepted");
-                controller.showNotification("agent.Bid accepted on " + itemId + ", bid ID: " + bidId);
+                controller.showNotification("Bid accepted on item " + itemId
+                        + " (bid ID " + bidId + ")");
+                new Thread(() -> {
+                    try { getBalance(); } catch (IOException e) { /* handle error */ }
+                }).start();
                 break;
             case "REJECTED":
+                String itemIdRejected = parts[1];
                 String reason = String.join(" ", Arrays.copyOfRange(parts, 2, parts.length));
-                activeBids.remove(parts[1]);
-                controller.showNotification("agent.Bid rejected on " + parts[1] + ": " + reason);
+                activeBids.remove(itemIdRejected);
+                controller.showNotification("Bid on item " + itemIdRejected
+                        + " rejected: " + reason);
                 break;
             case "OUTBID":
-                activeBids.remove(parts[1]);
-                controller.showNotification("Outbid on " + parts[1]);
+                String outbidItemId = parts[1];
+                activeBids.remove(outbidItemId);
+                controller.showNotification("You were outbid on item " + outbidItemId);
+                new Thread(() -> {
+                    try { getBalance(); } catch (IOException e) { /* handle error */ }
+                }).start();
                 break;
             case "WINNER":
-                activeBids.remove(parts[1]);
-                controller.showNotification("Won item " + parts[1]);
+                String wonItemId = parts[1];
+                activeBids.remove(wonItemId);  // remove from pending bids tracking
+                controller.showNotification("Congratulations! You won item " + wonItemId);
+                controller.closeItemInUI(auctionAccount, wonItemId, /* won = */ true);
+                new Thread(() -> {
+                    try { getBalance(); } catch (IOException e) { /* handle error */ }
+                }).start();
+                break;
+            case "CLOSE":
+                String closedItemId = parts[1];
+                // Update UI to mark this item as closed/removed
+                controller.closeItemInUI(auctionAccount, closedItemId, /* won = */ false);
+                break;
+            case "HOUSE_CLOSED":
+                inactiveHouses.add(auctionAccount);
+                controller.markHouseInactive(auctionAccount);
+                controller.showNotification("Auction House " +
+                        getHouseName(auctionAccount) + " has closed");
+                auctionConnections.remove(auctionAccount);
                 break;
         }
     }
 
     private List<Item> parseItems(String message) {
         List<Item> items = new ArrayList<>();
-        String[] parts = message.substring(6).split("\\|"); // Skip "ITEMS " and split by "|"
-        for (int i = 0; i < parts.length; i += 4) {
-            String itemId = parts[i];
+        String[] parts = message.substring(6).split("\\|"); // after "ITEMS "
+        for (int i = 0; i < parts.length; i += 5) {
+            String itemId      = parts[i];
             String description = parts[i + 1];
-            double minBid = Double.parseDouble(parts[i + 2]);
-            double currentBid = Double.parseDouble(parts[i + 3]);
-            items.add(new Item(itemId, description, minBid, currentBid));
+            double minBid      = Double.parseDouble(parts[i + 2]);
+            double currentBid  = Double.parseDouble(parts[i + 3]);
+            String status      = parts[i + 4];
+            items.add(new Item(itemId, description, minBid, currentBid, status));
         }
         return items;
+    }
+    public boolean isHouseInactive(String account) {
+        return inactiveHouses.contains(account);
     }
 }

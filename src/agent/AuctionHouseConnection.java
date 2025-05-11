@@ -8,14 +8,14 @@ public class AuctionHouseConnection implements Runnable {
     PrintWriter out;
     BufferedReader in;
     Agent agent;
-    String account;
+    private final String auctionAccount;
 
-    AuctionHouseConnection(Socket socket, PrintWriter out, BufferedReader in, Agent agent, String account) {
+    AuctionHouseConnection(Socket socket, PrintWriter out, BufferedReader in, Agent agent, String auctionAccount) {
         this.socket = socket;
         this.out = out;
         this.in = in;
         this.agent = agent;
-        this.account = account;
+        this.auctionAccount = auctionAccount;
     }
 
     @Override
@@ -23,16 +23,19 @@ public class AuctionHouseConnection implements Runnable {
         try {
             String line;
             while ((line = in.readLine()) != null) {
-                agent.handleMessage(account, line);
+                agent.handleMessage(auctionAccount, line);
             }
         } catch (IOException e) {
-            agent.controller.showNotification("Disconnected from auction house " + account + ": " + e.getMessage());
+            agent.controller.showNotification("Disconnected from auction house " + auctionAccount + ": " + e.getMessage());
         } finally {
             try {
                 socket.close();
             } catch (IOException e) {
-                agent.controller.showNotification("Error closing connection to auction house " + account);
+                agent.controller.showNotification("Error closing connection to auction house " + auctionAccount);
             }
         }
+    }
+    public String getAuctionAccount() {
+        return auctionAccount;
     }
 }
