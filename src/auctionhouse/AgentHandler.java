@@ -22,7 +22,8 @@ public class AgentHandler implements Runnable {
             String line = in.readLine();
             if (line.startsWith("AGENT")) {
                 int agentAccount = Integer.parseInt(line.split(" ")[1]);
-                auctionHouse.registerAgent(agentAccount, out);
+                auctionHouse.registerAgent(agentAccount, out, socket);
+                out.println("HOUSE_NAME " + auctionHouse.getName());
                 while ((line = in.readLine()) != null) {
                     String[] parts = line.split(" ");
                     switch (parts[0]) {

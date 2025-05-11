@@ -1,6 +1,5 @@
 package agent;
 
-import auctionhouse.Item;
 import bank.AuctionHouseInfo;
 
 import java.io.BufferedReader;
