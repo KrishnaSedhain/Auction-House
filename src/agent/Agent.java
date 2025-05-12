@@ -1,6 +1,9 @@
 package agent;
 
+import auctionhouse.Item;
 import bank.AuctionHouseInfo;
+import javafx.application.Platform;
+import javafx.collections.ObservableList;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -78,6 +81,10 @@ public class Agent {
 
     public void connectToAuctionHouse(String auctionAccount) throws IOException {
         if (auctionConnections.containsKey(auctionAccount)) return;
+        if (isHouseInactive(auctionAccount)) {
+            controller.showNotification("Skipping connection: Auction house is inactive.");
+            return;
+        }
         AuctionHouseInfo info = auctionHouses.get(auctionAccount);
         if (info == null) throw new IOException("Unknown auction house");
         Socket socket = new Socket(info.host, info.port);
@@ -91,6 +98,10 @@ public class Agent {
     }
 
     public void placeBid(String account, String itemId, double amount) {
+        if (isHouseInactive(account)) {
+            controller.showNotification("Cannot place bid: Auction house is inactive.");
+            return;
+        }
         AuctionHouseConnection conn = auctionConnections.get(account);
         if (conn != null) {
             conn.out.println("BID " + itemId + " " + amount);
@@ -144,15 +155,19 @@ public class Agent {
                 break;
             case "ACCEPTED":
                 String itemId = parts[1];
-                String bidId = parts[2];
+                String bidId  = parts[2];
                 activeBids.get(itemId).setBidId(bidId);
                 activeBids.get(itemId).setStatus("accepted");
-                controller.showNotification("Bid accepted on item " + itemId
-                        + " (bid ID " + bidId + ")");
+                controller.showNotification("Bid accepted on item " + itemId + " (bid ID " + bidId + ")");
+
+                double newBid = activeBids.get(itemId).getAmount();
+                controller.updateCurrentBid(auctionAccount, itemId, newBid);
+
                 new Thread(() -> {
                     try { getBalance(); } catch (IOException e) { /* handle error */ }
                 }).start();
                 break;
+
             case "REJECTED":
                 String itemIdRejected = parts[1];
                 String reason = String.join(" ", Arrays.copyOfRange(parts, 2, parts.length));
@@ -187,9 +202,24 @@ public class Agent {
                 controller.markHouseInactive(auctionAccount);
                 controller.showNotification("Auction House " +
                         getHouseName(auctionAccount) + " has closed");
+                controller.updateItems(auctionAccount, new ArrayList<>());
                 auctionConnections.remove(auctionAccount);
                 break;
+            case "REMOVE_ITEM":
+                String removedItemId = parts[1];
+                controller.removeItemFromUI(auctionAccount, removedItemId);
+                controller.showNotification("Item " + removedItemId + " was removed from auction house " + auctionAccount);
+                break;
         }
+    }
+    public void removeItemFromUI(String houseAccount, String itemId) {
+        Platform.runLater(() -> {
+            ObservableList<Item> items = auctionItems.get(houseAccount);
+            if (items != null) {
+                items.removeIf(item -> item.getItemId().equals(itemId));
+                itemTableView.refresh();
+            }
+        });
     }
 
     private List<Item> parseItems(String message) {

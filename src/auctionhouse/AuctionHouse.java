@@ -111,6 +111,10 @@ public class AuctionHouse {
                 item.setCurrentHighBidder(agentAccount);
                 item.setCurrentBidId(bidId);
                 agentOutputs.get(agentAccount).println("ACCEPTED " + itemId + " " + bidId);
+                String itemsStr = getItems();
+                for (PrintWriter outStream : agentOutputs.values()) {
+                    outStream.println(itemsStr);
+                }
                 resetTimer(item);
             } else {
                 agentOutputs.get(agentAccount).println("REJECTED Insufficient funds");
@@ -179,11 +183,19 @@ public class AuctionHouse {
     public String getName() {
         return name;
     }
-
+    public void removeItem(String itemId) {
+        items.removeIf(item -> item.getItemId().equals(itemId));
+        broadcastItems();  // Notify all agents about the updated item list
+    }
     public void clearItems() {
         items.clear();
     }
-
+    public void broadcastItems() {
+        String itemsStr = getItems();
+        for (PrintWriter outStream : agentOutputs.values()) {
+            outStream.println(itemsStr);
+        }
+    }
     public void addItem(Item item) {
         items.add(item);
     }

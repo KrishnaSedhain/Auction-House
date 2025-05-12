@@ -1,5 +1,6 @@
 package agent;
 
+import auctionhouse.Item;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -192,7 +193,10 @@ public class AgentController {
         auctionItems.put(houseName, obs);
         String sel = auctionHouseListView.getSelectionModel().getSelectedItem();
         if (houseName.equals(sel)) {
-            Platform.runLater(() -> itemTableView.setItems(obs));
+            Platform.runLater(() -> {
+                itemTableView.setItems(obs);
+                itemTableView.refresh();
+            });
         }
     }
 
@@ -245,6 +249,22 @@ public class AgentController {
             if (selected != null && agent.isHouseInactive(selected)) {
                 placeBidButton.setDisable(true);
                 bidAmountField.setDisable(true);
+                itemTableView.getItems().clear();  // remove items for closed house
+            }
+        });
+    }
+    public void updateCurrentBid(String houseAccount, String itemId, double newBid) {
+        Platform.runLater(() -> {
+            ObservableList<Item> items = auctionItems.get(houseAccount);
+            if (items != null) {
+                for (Item item : items) {
+                    if (item.getItemId().equals(itemId)) {
+                        item.setCurrentBid(newBid);
+                        itemTableView.refresh();
+                        showNotification("Updated bid for " + item.getDescription() + " to $" + newBid);
+                        break;
+                    }
+                }
             }
         });
     }

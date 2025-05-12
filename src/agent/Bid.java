@@ -17,4 +17,7 @@ public class Bid {
 
     public void setBidId(String bidId) { this.bidId = bidId; }
     public void setStatus(String status) { this.status = status; }
+    public double getAmount() {
+        return amount;
+    }
 }
