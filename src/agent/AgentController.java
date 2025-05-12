@@ -268,7 +268,15 @@ public class AgentController {
             }
         });
     }
-
+    public void removeItemFromUI(String houseAccount, String itemId) {
+        Platform.runLater(() -> {
+            ObservableList<Item> items = auctionItems.get(houseAccount);
+            if (items != null) {
+                items.removeIf(item -> item.getItemId().equals(itemId));
+                itemTableView.refresh();
+            }
+        });
+    }
     private void checkBalance() {
         new Thread(() -> {
             try {

@@ -212,15 +212,6 @@ public class Agent {
                 break;
         }
     }
-    public void removeItemFromUI(String houseAccount, String itemId) {
-        Platform.runLater(() -> {
-            ObservableList<Item> items = auctionItems.get(houseAccount);
-            if (items != null) {
-                items.removeIf(item -> item.getItemId().equals(itemId));
-                itemTableView.refresh();
-            }
-        });
-    }
 
     private List<Item> parseItems(String message) {
         List<Item> items = new ArrayList<>();
