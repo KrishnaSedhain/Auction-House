@@ -88,6 +88,7 @@ public class Agent {
         AuctionHouseInfo info = auctionHouses.get(auctionAccount);
         if (info == null) throw new IOException("Unknown auction house");
         Socket socket = new Socket(info.host, info.port);
+        System.out.println(info.host+" "+info.port);
         PrintWriter out = new PrintWriter(socket.getOutputStream(), true);
         BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
         out.println("AGENT " + accountNumber);

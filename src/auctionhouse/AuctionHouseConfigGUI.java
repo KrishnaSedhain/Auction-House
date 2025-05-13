@@ -25,7 +25,6 @@ public class AuctionHouseConfigGUI extends Application implements AuctionHouseLi
     private final Map<AuctionHouse, HouseMonitor> monitors = new HashMap<>();
     private final List<TextField> houseNameFields = new ArrayList<>();
     private final List<String> houseNames = new ArrayList<>();
-    private int nextPort = 10000;
 
     @Override
     public void start(Stage primaryStage) {
@@ -163,9 +162,9 @@ public class AuctionHouseConfigGUI extends Application implements AuctionHouseLi
                 houseName = "House " + (i+1);
             }
             houseNames.add(houseName);
-            int port = nextPort++;
+            int nextPort = 10000;
             try {
-                AuctionHouse ah = new AuctionHouse(bankHost, bankPort, port, houseName);
+                AuctionHouse ah = new AuctionHouse(bankHost, bankPort, nextPort, houseName);
                 ah.clearItems();
                 for (int k = 0; k < itemsCount; k++) {
                     ItemConfig ic = it.next();
