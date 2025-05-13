@@ -39,7 +39,9 @@ public class AuctionHouse {
         bankSocket = new Socket(bankHost, bankPort);
         bankOut = new PrintWriter(bankSocket.getOutputStream(), true);
         bankIn = new BufferedReader(new InputStreamReader(bankSocket.getInputStream()));
-        myHost = getLocalIpAddress();
+        try (Socket temp = new Socket(bankHost, bankPort)) {
+            myHost = temp.getLocalAddress().getHostAddress();
+        }
         accountNumber = Integer.parseInt(String.valueOf(System.currentTimeMillis()).substring(6));
         bankOut.println("REGISTER_AUCTION_HOUSE " + myHost + " " + myPort + " " + accountNumber);
         String response = bankIn.readLine();
@@ -53,29 +55,18 @@ public class AuctionHouse {
         items.add(new Item("3", "Sculpture", 70.0, currentBid));
     }
 
-    private String getLocalIpAddress() {
-        try (final DatagramSocket socket = new DatagramSocket()) {
-            socket.connect(InetAddress.getByName("8.8.8.8"), 10002);
-            return socket.getLocalAddress().getHostAddress();
-        } catch (Exception e) {
-            return "127.0.0.1";
-        }
-    }
-
     public void addListener(AuctionHouseListener listener) {
         listeners.add(listener);
     }
 
     private void startServer(int port) throws IOException {
-        ServerSocket serverSocket = new ServerSocket();
-        serverSocket.setReuseAddress(true);
-        serverSocket.bind(new InetSocketAddress("0.0.0.0", port), 50);
+        ServerSocket serverSocket = new ServerSocket(port, 50, InetAddress.getByName("0.0.0.0"));
 
         System.out.println("Auction House " + (name != null && !name.isEmpty() ? name : accountNumber)
                 + " running on port " + port);
         new Thread(() -> {
             try {
-                while (true) {  // will break when serverSocket is closed
+                while (true) {
                     Socket clientSocket = serverSocket.accept();
                     new Thread(new AgentHandler(clientSocket, this)).start();
                 }
@@ -191,19 +182,10 @@ public class AuctionHouse {
     public String getName() {
         return name;
     }
-    public void removeItem(String itemId) {
-        items.removeIf(item -> item.getItemId().equals(itemId));
-        broadcastItems();  // Notify all agents about the updated item list
-    }
     public void clearItems() {
         items.clear();
     }
-    public void broadcastItems() {
-        String itemsStr = getItems();
-        for (PrintWriter outStream : agentOutputs.values()) {
-            outStream.println(itemsStr);
-        }
-    }
+
     public void addItem(Item item) {
         items.add(item);
     }
@@ -234,6 +216,5 @@ public class AuctionHouse {
     public void registerAgent(int agentAccount, PrintWriter out, Socket socket) {
         agentOutputs.put(agentAccount, out);
         agentSockets.put(agentAccount, socket);
-        // (If using listeners, you could notify here that a new agent connected if needed)
     }
 }
