@@ -39,7 +39,7 @@ public class AuctionHouse {
         bankSocket = new Socket(bankHost, bankPort);
         bankOut = new PrintWriter(bankSocket.getOutputStream(), true);
         bankIn = new BufferedReader(new InputStreamReader(bankSocket.getInputStream()));
-        myHost = InetAddress.getLocalHost().getHostAddress();
+        myHost = getLocalIpAddress();
         accountNumber = Integer.parseInt(String.valueOf(System.currentTimeMillis()).substring(6));
         bankOut.println("REGISTER_AUCTION_HOUSE " + myHost + " " + myPort + " " + accountNumber);
         String response = bankIn.readLine();
@@ -51,6 +51,15 @@ public class AuctionHouse {
         items.add(new Item("1", "Painting", 50.0, currentBid));
         items.add(new Item("2", "Vase", 30.0, currentBid));
         items.add(new Item("3", "Sculpture", 70.0, currentBid));
+    }
+
+    private String getLocalIpAddress() {
+        try (final DatagramSocket socket = new DatagramSocket()) {
+            socket.connect(InetAddress.getByName("8.8.8.8"), 10002);
+            return socket.getLocalAddress().getHostAddress();
+        } catch (Exception e) {
+            return "127.0.0.1";
+        }
     }
 
     public void addListener(AuctionHouseListener listener) {
