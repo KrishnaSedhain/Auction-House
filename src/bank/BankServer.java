@@ -6,17 +6,15 @@ import java.net.*;
 public class BankServer {
     public static void main(String[] args) {
         String host = "0.0.0.0";
-        int port = 5001;
+        int port = 5000;
 
         Bank bank = new Bank();
         ServerSocket serverSocket = null;
 
         try {
-            serverSocket = new ServerSocket(
-                    port,
-                    50,                             // backlog
-                    InetAddress.getByName(host)
-            );
+            serverSocket = new ServerSocket();
+            serverSocket.setReuseAddress(true);
+            serverSocket.bind(new InetSocketAddress("0.0.0.0", port), 50);
             System.out.println("Bank running on " + host + ":" + port);
 
             // Loop *can* exit if the socket is closed (or the thread is interrupted)
