@@ -5,8 +5,8 @@ import java.net.*;
 
 public class BankServer {
     public static void main(String[] args) {
-        String host = "127.0.0.1";  // hard‐coded IP
-        int port = 5000;
+        String host = "0.0.0.0";
+        int port = 5001;
 
         Bank bank = new Bank();
         ServerSocket serverSocket = null;
