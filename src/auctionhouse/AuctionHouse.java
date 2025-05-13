@@ -39,7 +39,7 @@ public class AuctionHouse {
         bankSocket = new Socket(bankHost, bankPort);
         bankOut = new PrintWriter(bankSocket.getOutputStream(), true);
         bankIn = new BufferedReader(new InputStreamReader(bankSocket.getInputStream()));
-        myHost = InetAddress.getLocalHost().getHostName();
+        myHost = InetAddress.getLocalHost().getHostAddress();
         accountNumber = Integer.parseInt(String.valueOf(System.currentTimeMillis()).substring(6));
         bankOut.println("REGISTER_AUCTION_HOUSE " + myHost + " " + myPort + " " + accountNumber);
         String response = bankIn.readLine();
