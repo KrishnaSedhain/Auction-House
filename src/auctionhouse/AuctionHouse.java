@@ -66,12 +66,11 @@ public class AuctionHouse {
         listeners.add(listener);
     }
 
-    public String getBankHost() {
-        return bankHost;
-    }
-
     private void startServer(int port) throws IOException {
-        ServerSocket serverSocket = new ServerSocket(port);
+        ServerSocket serverSocket = new ServerSocket();
+        serverSocket.setReuseAddress(true);
+        serverSocket.bind(new InetSocketAddress("0.0.0.0", port), 50);
+
         System.out.println("Auction House " + (name != null && !name.isEmpty() ? name : accountNumber)
                 + " running on port " + port);
         new Thread(() -> {

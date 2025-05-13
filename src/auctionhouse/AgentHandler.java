@@ -20,6 +20,10 @@ public class AgentHandler implements Runnable {
             out = new PrintWriter(socket.getOutputStream(), true);
             in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
             String line = in.readLine();
+            if (line == null) {
+                System.out.println("Agent disconnected before sending ID.");
+                return;
+            }
             if (line.startsWith("AGENT")) {
                 int agentAccount = Integer.parseInt(line.split(" ")[1]);
                 auctionHouse.registerAgent(agentAccount, out, socket);
