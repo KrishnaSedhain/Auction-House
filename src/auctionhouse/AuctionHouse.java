@@ -1,13 +1,11 @@
 package auctionhouse;
 
-import bank.BankClientHandler;
-
 import java.io.*;
 import java.net.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.stream.Collectors;
-
+import java.util.Enumeration;
 /**
  * Represents an auction house that registers with a bank, manages a list of items,
  * accepts bids from connected agents, handles fund blocking/unblocking, schedules
@@ -26,17 +24,17 @@ public class AuctionHouse {
     private int accountNumber;
     private String bankHost;
     private int bankPort;
-    private String myHost;
+    private String myHost; // This will be the IP address registered with the bank
     private List<Item> items = new ArrayList<>();
-    private Map<Integer, PrintWriter> agentOutputs = new HashMap<>();
-    private Map<String, ScheduledFuture<?>> timers = new HashMap<>();
+    private Map<Integer, PrintWriter> agentOutputs = new ConcurrentHashMap<>(); // Use ConcurrentHashMap for thread safety
+    private Map<String, ScheduledFuture<?>> timers = new ConcurrentHashMap<>(); // Use ConcurrentHashMap
     private ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(10);
     private Socket bankSocket;
     private PrintWriter bankOut;
     private BufferedReader bankIn;
     private String name;
-    private Map<Integer, Socket> agentSockets = new HashMap<>();
-    private List<AuctionHouseListener> listeners = new ArrayList<>();
+    private Map<Integer, Socket> agentSockets = new ConcurrentHashMap<>(); // Use ConcurrentHashMap
+    private List<AuctionHouseListener> listeners = new CopyOnWriteArrayList<>(); // Use CopyOnWriteArrayList for thread-safe listener iteration
 
     /**
      * Constructs and registers an auction house with the bank and assigns it a name.
@@ -65,38 +63,118 @@ public class AuctionHouse {
     public AuctionHouse(String bankHost, int bankPort, int myPort) throws IOException {
         this.bankHost = bankHost;
         this.bankPort = bankPort;
-        connectToBank(myPort);
+        connectToBank(myPort); // This will now use the improved IP detection
         initializeItems();
         startServer(myPort);
     }
 
     /**
-     * Connects to the bank, registers this auction house, and obtains an account number.
+     * Connects to the bank, registers this auction house with a determined IP address,
+     * and obtains an account number.
      *
-     * @param myPort the port on which this auction house will listen
-     * @throws IOException if socket or registration fails
+     * @param myPort the port on which this auction house will listen for agent connections
+     * @throws IOException if socket connection, IP determination, or registration fails
      */
     private void connectToBank(int myPort) throws IOException {
-        bankSocket = new Socket(bankHost, bankPort);
-        bankOut = new PrintWriter(bankSocket.getOutputStream(), true);
-        bankIn  = new BufferedReader(new InputStreamReader(bankSocket.getInputStream()));
-        try (Socket temp = new Socket(bankHost, bankPort)) {
-            myHost = temp.getLocalAddress().getHostAddress();
-            System.out.println(myHost);
-        }
-        accountNumber = Integer.parseInt(
-                String.valueOf(System.currentTimeMillis()).substring(6)
-        );
-        bankOut.println("REGISTER_AUCTION_HOUSE " + myHost + " " + myPort + " " + accountNumber);
-        String response = bankIn.readLine();
-        if (!response.startsWith("ACCOUNT_NUMBER")) {
-            throw new IOException("Registration failed: " + response);
+        try {
+            System.out.println("INFO: AuctionHouse attempting to connect to Bank at " + bankHost + ":" + bankPort);
+            bankSocket = new Socket(); // Create an unbound socket
+            bankSocket.connect(new InetSocketAddress(bankHost, bankPort), 10000); // 10 second connection timeout
+            System.out.println("INFO: Successfully connected to Bank.");
+
+            bankOut = new PrintWriter(bankSocket.getOutputStream(), true);
+            bankIn  = new BufferedReader(new InputStreamReader(bankSocket.getInputStream()));
+
+            InetAddress localAddressUsedForBankConnection = bankSocket.getLocalAddress();
+            myHost = localAddressUsedForBankConnection.getHostAddress();
+
+            if (localAddressUsedForBankConnection.isLoopbackAddress()) {
+                System.out.println("INFO: AuctionHouse connected to Bank via loopback address (" + myHost + ").");
+                System.out.println("INFO: Attempting to find a network-accessible IP for registration...");
+                try {
+                    String networkIp = findMyNetworkIp();
+                    if (networkIp != null && !networkIp.equals(myHost) && !networkIp.equals("127.0.0.1") && !networkIp.equals("0.0.0.0")) {
+                        System.out.println("INFO: Using auto-detected network IP for registration: " + networkIp);
+                        myHost = networkIp;
+                    } else if (networkIp == null) {
+                        System.out.println("WARN: Could not automatically find a suitable network IP. Using " + myHost + " from bank connection.");
+                        System.out.println("WARN: If Bank and Agents are on different machines, ensure '" + myHost + "' is reachable by them.");
+                        System.out.println("WARN: Consider network configuration (firewalls, NAT) or manually specifying AuctionHouse IP if issues persist.");
+                    } else {
+                        System.out.println("INFO: Auto-detected IP ("+networkIp+") is same as loopback or not suitable. Using " + myHost + " from bank connection.");
+                        System.out.println("WARN: If Bank and Agents are on different machines, ensure '" + myHost + "' is reachable by them.");
+                    }
+                } catch (SocketException e) {
+                    System.err.println("ERROR: Error trying to find a network IP: " + e.getMessage() + ". Using " + myHost + " from bank connection.");
+                }
+            }
+
+            System.out.println("INFO: AuctionHouse will register with Bank using IP: " + myHost + " and port: " + myPort);
+
+            this.accountNumber = Integer.parseInt(
+                    String.valueOf(System.currentTimeMillis()).substring(6)
+            );
+            bankOut.println("REGISTER_AUCTION_HOUSE " + myHost + " " + myPort + " " + this.accountNumber);
+            String response = bankIn.readLine();
+
+            if (response == null || !response.startsWith("ACCOUNT_NUMBER")) {
+                String errorMsg = "Registration failed. Bank response: " + response;
+                System.err.println("ERROR: " + errorMsg);
+                if (bankSocket != null && !bankSocket.isClosed()) {
+                    try { bankSocket.close(); } catch (IOException ex) { System.err.println("Error closing bank socket: " + ex.getMessage()); }
+                }
+                throw new IOException(errorMsg);
+            }
+            // Assuming bank confirms the account number or assigns a new one. The current protocol implies AH sends its desired number.
+            System.out.println("INFO: AuctionHouse registered with Bank. Account Number used: " + this.accountNumber + ". Bank response: " + response);
+        } catch (IOException e) {
+            System.err.println("ERROR: Failed to connect to bank or register AuctionHouse: " + e.getMessage());
+            if (bankSocket != null && !bankSocket.isClosed()) {
+                try { bankSocket.close(); } catch (IOException ex) { System.err.println("Error closing bank socket during exception handling: " + ex.getMessage()); }
+            }
+            throw e;
         }
     }
 
-    /**
-     * Populates the item list with default sample items.
-     */
+    private static String findMyNetworkIp() throws SocketException {
+        List<String> candidateSiteLocalIps = new ArrayList<>();
+        List<String> candidateNonLoopbackIps = new ArrayList<>();
+
+        Enumeration<NetworkInterface> networkInterfaces = NetworkInterface.getNetworkInterfaces();
+        while (networkInterfaces.hasMoreElements()) {
+            NetworkInterface ni = networkInterfaces.nextElement();
+            if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) {
+                continue;
+            }
+            Enumeration<InetAddress> inetAddresses = ni.getInetAddresses();
+            while (inetAddresses.hasMoreElements()) {
+                InetAddress ia = inetAddresses.nextElement();
+                if (ia instanceof java.net.Inet4Address) {
+                    if (!ia.isLoopbackAddress()) {
+                        if (ia.isSiteLocalAddress()) {
+                            candidateSiteLocalIps.add(ia.getHostAddress());
+                        } else {
+                            candidateNonLoopbackIps.add(ia.getHostAddress());
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!candidateSiteLocalIps.isEmpty()) {
+            System.out.println("INFO: Found site-local IPv4 address(es): " + candidateSiteLocalIps + ". Selecting first one: " + candidateSiteLocalIps.get(0));
+            return candidateSiteLocalIps.get(0);
+        }
+
+        if (!candidateNonLoopbackIps.isEmpty()) {
+            System.out.println("WARN: No site-local IPv4 address found. Using a general non-loopback IPv4 address: " + candidateNonLoopbackIps.get(0) + ". This may not be reachable by all clients on a private LAN.");
+            return candidateNonLoopbackIps.get(0);
+        }
+
+        System.err.println("WARN: Could not find a suitable non-loopback IPv4 address automatically. Returning null.");
+        return null;
+    }
+
     private void initializeItems() {
         double currentBid = 0;
         items.add(new Item("1", "Painting",   50.0, currentBid));
@@ -104,223 +182,300 @@ public class AuctionHouse {
         items.add(new Item("3", "Sculpture",  70.0, currentBid));
     }
 
-    /**
-     * Adds a listener for auction house events such as item closure or house empty.
-     *
-     * @param listener an implementation of AuctionHouseListener
-     */
     public void addListener(AuctionHouseListener listener) {
         listeners.add(listener);
     }
 
-    /**
-     * Starts the server socket to accept incoming Agent connections.
-     * Spins off a new thread to continuously accept sockets.
-     *
-     * @param port the port to listen on for agent connections
-     * @throws IOException if the server socket cannot be created
-     */
     private void startServer(int port) throws IOException {
         ServerSocket serverSocket = new ServerSocket();
         serverSocket.setReuseAddress(true);
-        serverSocket.bind(new InetSocketAddress("0.0.0.0",port));
+        serverSocket.bind(new InetSocketAddress("0.0.0.0", port));
         System.out.println(
-                "Auction House " + (name != null && !name.isEmpty() ? name : accountNumber)
-                        + " running on port " + port
+                "INFO: Auction House " + getName()
+                        + " running on port " + port + " (bound to 0.0.0.0)"
         );
         new Thread(() -> {
             try {
-//                while (true) {
-//                    Socket clientSocket = serverSocket.accept();
-//                    new Thread(new AgentHandler(clientSocket, this)).start();
-//                }
                 while (!Thread.currentThread().isInterrupted()
                         && !serverSocket.isClosed()) {
                     Socket clientSocket = serverSocket.accept();
-                    new Thread(new AgentHandler(clientSocket, this)).start();
+                    System.out.println("INFO: New agent connected from " + clientSocket.getRemoteSocketAddress());
+                    new Thread(new AgentHandler(clientSocket, this)).start(); // AgentHandler should handle unregistering agent on disconnect
                 }
             } catch (IOException e) {
-                if (!serverSocket.isClosed()) e.printStackTrace();
+                if (!serverSocket.isClosed()) {
+                    System.err.println("ERROR: IOException in AuctionHouse server accept loop: " + e.getMessage());
+                } else {
+                    System.out.println("INFO: AuctionHouse server socket closed.");
+                }
+            } finally {
+                if (serverSocket != null && !serverSocket.isClosed()) {
+                    try {
+                        serverSocket.close();
+                    } catch (IOException e) {
+                        System.err.println("ERROR: Error closing auction house server socket: " + e.getMessage());
+                    }
+                }
             }
-        }).start();
+        }, "AuctionHouse-AcceptThread-" + port).start();
     }
 
-    /**
-     * Processes a bid from an agent: validates, blocks funds, updates state,
-     * notifies outbid agents, broadcasts new item list, and resets auction timer.
-     *
-     * @param agentAccount the numeric ID of the agent placing the bid
-     * @param itemId       the ID of the item being bid on
-     * @param amount       the bid amount
-     */
     public synchronized void placeBid(int agentAccount, String itemId, double amount) {
         Item item = items.stream()
                 .filter(i -> i.getItemId().equals(itemId))
                 .findFirst().orElse(null);
-        if (item == null) {
-            agentOutputs.get(agentAccount).println("REJECTED Item not found");
+
+        PrintWriter agentOut = agentOutputs.get(agentAccount);
+        if (agentOut == null) {
+            System.err.println("ERROR: No output stream found for agent account " + agentAccount + " during placeBid.");
             return;
         }
-        if ("closed".equals(item.getStatus())) {
-            agentOutputs.get(agentAccount).println("REJECTED Auction closed");
+
+        if (item == null) {
+            agentOut.println("REJECTED Item not found");
+            return;
+        }
+        if (!"active".equals(item.getStatus())) { // Check if item is active before bidding
+            agentOut.println("REJECTED Auction for item " + itemId + " is not active (status: " + item.getStatus() + ")");
             return;
         }
         if (amount <= item.getCurrentBid()) {
-            agentOutputs.get(agentAccount).println("REJECTED Bid too low");
+            agentOut.println("REJECTED Bid too low");
             return;
         }
-        String bidId = accountNumber + "_" + System.currentTimeMillis();
+
+        String bidId = this.accountNumber + "_" + System.currentTimeMillis();
         bankOut.println("BLOCK_FUNDS " + agentAccount + " " + amount + " " + bidId);
         try {
             String response = bankIn.readLine();
+            if (response == null) {
+                System.err.println("ERROR: Null response from bank while trying to BLOCK_FUNDS for agent " + agentAccount);
+                agentOut.println("REJECTED Bank communication error");
+                return;
+            }
+
             if (response.startsWith("SUCCESS")) {
                 if (item.getCurrentHighBidder() != 0) {
-                    agentOutputs.get(item.getCurrentHighBidder())
-                            .println("OUTBID " + itemId + " " + item.getCurrentBidId());
-                    bankOut.println("UNBLOCK_FUNDS "
-                            + item.getCurrentHighBidder() + " " + item.getCurrentBidId());
-                    bankIn.readLine();
+                    PrintWriter outbidAgentOut = agentOutputs.get(item.getCurrentHighBidder());
+                    if (outbidAgentOut != null) {
+                        outbidAgentOut.println("OUTBID " + itemId + " " + item.getCurrentBidId());
+                    } else {
+                        System.err.println("WARN: Could not find output stream for previously outbid agent " + item.getCurrentHighBidder());
+                    }
+                    bankOut.println("UNBLOCK_FUNDS " + item.getCurrentHighBidder() + " " + item.getCurrentBidId());
+                    String unblockResponse = bankIn.readLine();
+                    if (unblockResponse == null || !unblockResponse.startsWith("SUCCESS")) {
+                        System.err.println("WARN: Failed to unblock funds for previous high bidder " + item.getCurrentHighBidder() + ". Bank response: " + unblockResponse);
+                    }
                 }
                 item.setCurrentBid(amount);
                 item.setCurrentHighBidder(agentAccount);
                 item.setCurrentBidId(bidId);
-                agentOutputs.get(agentAccount).println("ACCEPTED " + itemId + " " + bidId);
+                agentOut.println("ACCEPTED " + itemId + " " + bidId);
                 String itemsStr = getItems();
                 agentOutputs.values().forEach(out -> out.println(itemsStr));
                 resetTimer(item);
             } else {
-                agentOutputs.get(agentAccount)
-                        .println("REJECTED Insufficient funds");
+                agentOut.println("REJECTED " + response);
             }
         } catch (IOException e) {
-            e.printStackTrace();
+            System.err.println("ERROR: IOException during placeBid communication with bank: " + e.getMessage());
+            agentOut.println("REJECTED Bank communication error");
         }
     }
 
-    /**
-     * Cancels any existing timer for an item and schedules a new 30-second endAuction.
-     *
-     * @param item the Item whose auction timer to reset
-     */
     private void resetTimer(Item item) {
         ScheduledFuture<?> oldTimer = timers.get(item.getItemId());
-        if (oldTimer != null) oldTimer.cancel(false);
-        ScheduledFuture<?> timer = scheduler.schedule(
-                () -> endAuction(item), 30, TimeUnit.SECONDS
-        );
-        timers.put(item.getItemId(), timer);
+        if (oldTimer != null) {
+            oldTimer.cancel(false);
+        }
+        if (scheduler.isShutdown()) {
+            System.err.println("ERROR: Scheduler is shutdown. Cannot reset timer for item " + item.getItemId());
+            return;
+        }
+        try {
+            ScheduledFuture<?> timer = scheduler.schedule(
+                    () -> endAuction(item), 30, TimeUnit.SECONDS
+            );
+            timers.put(item.getItemId(), timer);
+        } catch (RejectedExecutionException e) {
+            System.err.println("ERROR: Failed to schedule endAuction timer for item " + item.getItemId() + ": " + e.getMessage());
+        }
     }
 
-    /**
-     * Persists the current item list to a CSV file, including statuses.
-     */
     public void saveItemsToDisk() {
-        try (PrintWriter pw = new PrintWriter("auction_items.csv")) {
-            for (Item it : items) {
+        String fileName = "auction_items_" + this.accountNumber + ".csv";
+        try (PrintWriter pw = new PrintWriter(new FileWriter(fileName))) {
+            pw.println("ItemID,Description,MinBid,CurrentBid,Status,HighBidder,BidID");
+            List<Item> itemsCopy = getItemsList(); // Get a synchronized copy
+            for (Item it : itemsCopy) {
                 pw.println(
-                        it.getItemId() + "," + it.getDescription() + "," +
+                        escapeCsv(it.getItemId()) + "," + escapeCsv(it.getDescription()) + "," +
                                 it.getMinBid() + "," + it.getCurrentBid() + "," +
-                                it.getStatus()
+                                escapeCsv(it.getStatus()) + "," + it.getCurrentHighBidder() + "," + escapeCsv(it.getCurrentBidId())
                 );
             }
+            System.out.println("INFO: Items saved to disk: " + fileName);
         } catch (IOException e) {
-            e.printStackTrace();
+            System.err.println("ERROR: Failed to save items to disk (" + fileName + "): " + e.getMessage());
         }
     }
 
-    /**
-     * Ends the auction for an item: closes status, notifies listeners and agents,
-     * determines house empty, and persists state.
-     *
-     * @param item the Item whose auction is ending
-     */
-    private void endAuction(Item item) {
+    private String escapeCsv(String data) {
+        if (data == null) return "";
+        String escapedData = data.replace("\"", "\"\"");
+        if (data.contains(",") || data.contains("\"") || data.contains("\n") || data.contains("\r")) {
+            return "\"" + escapedData + "\"";
+        }
+        return escapedData;
+    }
+
+    private synchronized void endAuction(Item item) {
+        System.out.println("INFO: Ending auction for item: " + item.getItemId() + " (" + item.getDescription() + ")");
+        if (!"active".equals(item.getStatus())) {
+            System.out.println("INFO: Auction for item " + item.getItemId() + " already ended. Status: " + item.getStatus());
+            timers.remove(item.getItemId());
+            return;
+        }
+
         if (item.getCurrentHighBidder() != 0) {
             item.setStatus("closed");
+            System.out.println("INFO: Item " + item.getItemId() + " closed. Winner: " + item.getCurrentHighBidder() + " with bid ID " + item.getCurrentBidId());
             listeners.forEach(l -> l.onItemClosed(this, item));
-            int winnerAccount = item.getCurrentHighBidder();
-            agentOutputs.get(winnerAccount)
-                    .println("WINNER " + item.getItemId() + " " + item.getCurrentBidId());
-            agentOutputs.values().forEach(out -> out.println("CLOSE " + item.getItemId()));
-            boolean anyActive = items.stream()
-                    .anyMatch(it -> "active".equals(it.getStatus()));
-            if (!anyActive) {
-                agentOutputs.values().forEach(out -> out.println("HOUSE_CLOSED"));
-                listeners.forEach(l -> l.onHouseEmpty(this));
+
+            PrintWriter winnerOut = agentOutputs.get(item.getCurrentHighBidder());
+            if (winnerOut != null) {
+                winnerOut.println("WINNER " + item.getItemId() + " " + item.getCurrentBidId());
+            } else {
+                System.err.println("WARN: No output stream for winner agent " + item.getCurrentHighBidder() + " of item " + item.getItemId());
             }
-            saveItemsToDisk();
+            agentOutputs.values().forEach(out -> out.println("CLOSE " + item.getItemId()));
+
+        } else {
+            item.setStatus("unsold");
+            System.out.println("INFO: Item " + item.getItemId() + " ended with no winner (unsold).");
+            agentOutputs.values().forEach(out -> out.println("CLOSE " + item.getItemId()));
         }
+
         timers.remove(item.getItemId());
+        saveItemsToDisk();
+
+        boolean anyActive = items.stream()
+                .anyMatch(it -> "active".equals(it.getStatus()));
+        if (!anyActive) {
+            System.out.println("INFO: All items in Auction House " + getName() + " are closed. House is now inactive.");
+            agentOutputs.values().forEach(out -> out.println("HOUSE_CLOSED"));
+            listeners.forEach(l -> l.onHouseEmpty(this));
+        }
     }
 
-    /**
-     * Returns the human-readable name of this auction house.
-     *
-     * @return the configured name, or null if not set
-     */
     public String getName() {
-        return name;
+        return (name != null && !name.isEmpty()) ? name : String.valueOf(this.accountNumber);
     }
 
-    /**
-     * Clears all items from this auction house (for testing or reset).
-     */
-    public void clearItems() {
+    public synchronized void clearItems() {
+        System.out.println("INFO: Clearing all items from Auction House " + getName());
+        for (Item item : new ArrayList<>(items)) { // Iterate over a copy to safely remove timers
+            ScheduledFuture<?> timer = timers.remove(item.getItemId());
+            if (timer != null) {
+                timer.cancel(true);
+            }
+        }
         items.clear();
+        String itemsStr = getItems();
+        agentOutputs.values().forEach(out -> out.println(itemsStr));
     }
 
-    /**
-     * Adds a new item to the auction.
-     *
-     * @param item the Item to be auctioned
-     */
-    public void addItem(Item item) {
+    public synchronized void addItem(Item item) {
         items.add(item);
+        System.out.println("INFO: Added item '" + item.getDescription() + "' to Auction House " + getName());
+        String itemsStr = getItems();
+        agentOutputs.values().forEach(out -> out.println(itemsStr));
     }
 
-    /**
-     * Returns a pipe-delimited string of active items to send to agents.
-     *
-     * @return formatted ITEMS message
-     */
     public synchronized String getItems() {
         return "ITEMS " + items.stream()
                 .filter(item -> "active".equals(item.getStatus()))
                 .map(item ->
-                        item.getItemId() + "|" + item.getDescription() + "|" +
+                        escapeCsv(item.getItemId()) + "|" + escapeCsv(item.getDescription()) + "|" +
                                 item.getMinBid() + "|" + item.getCurrentBid() + "|" +
-                                item.getStatus()
+                                escapeCsv(item.getStatus())
                 )
                 .collect(Collectors.joining("|"));
     }
 
-    /**
-     * Returns the bank-assigned account number for this auction house.
-     *
-     * @return integer account number
-     */
     public int getAccountNumber() {
-        return accountNumber;
+        return this.accountNumber;
     }
 
-    /**
-     * Provides a read-only view of the internal item list.
-     *
-     * @return unmodifiable list of all items
-     */
-    public List<Item> getItemsList() {
-        return Collections.unmodifiableList(items);
+    public synchronized List<Item> getItemsList() {
+        return Collections.unmodifiableList(new ArrayList<>(items));
     }
 
-    /**
-     * Registers an agent to receive updates and commands.
-     *
-     * @param agentAccount the numeric agent ID
-     * @param out          the PrintWriter to send messages to the agent
-     * @param socket       the agent's socket connection
-     */
-    public void registerAgent(int agentAccount, PrintWriter out, Socket socket) {
+    public synchronized void registerAgent(int agentAccount, PrintWriter out, Socket socket) {
         agentOutputs.put(agentAccount, out);
         agentSockets.put(agentAccount, socket);
+        System.out.println("INFO: Agent " + agentAccount + " registered with Auction House " + getName());
+        out.println("HOUSE_NAME " + getName());
+        out.println(getItems());
+    }
+
+    public synchronized void unregisterAgent(int agentAccount) {
+        agentOutputs.remove(agentAccount);
+        Socket s = agentSockets.remove(agentAccount);
+        if (s != null && !s.isClosed()) {
+            try {
+                s.close();
+            } catch (IOException e) {
+                System.err.println("Error closing socket for unregistered agent " + agentAccount + ": " + e.getMessage());
+            }
+        }
+        System.out.println("INFO: Agent " + agentAccount + " unregistered from Auction House " + getName());
+    }
+
+    public synchronized void shutdown() {
+        System.out.println("INFO: Shutting down Auction House " + getName());
+
+        // The serverSocket in startServer() needs to be closed.
+        // This requires a reference to it, or interrupting its thread and letting finally block handle it.
+        // For now, this shutdown focuses on connected clients and internal state.
+
+        agentOutputs.values().forEach(out -> {
+            try { out.println("HOUSE_CLOSED"); } catch (Exception e) { /* ignore errors on already closed streams */}
+        });
+
+        for (Socket agentSocket : agentSockets.values()) {
+            try {
+                if (agentSocket != null && !agentSocket.isClosed()) {
+                    agentSocket.close();
+                }
+            } catch (IOException e) {
+                System.err.println("ERROR: Exception closing agent socket during shutdown: " + e.getMessage());
+            }
+        }
+        agentOutputs.clear();
+        agentSockets.clear();
+
+        scheduler.shutdownNow();
+        try {
+            if (!scheduler.awaitTermination(5, TimeUnit.SECONDS)) {
+                System.err.println("WARN: Scheduler did not terminate in 5 seconds.");
+            }
+        } catch (InterruptedException ie) {
+            System.err.println("WARN: Interrupted while waiting for scheduler to terminate.");
+            Thread.currentThread().interrupt();
+        }
+        timers.clear();
+
+        if (bankSocket != null && !bankSocket.isClosed()) {
+            try {
+                bankSocket.close();
+                System.out.println("INFO: Disconnected from Bank.");
+            } catch (IOException e) {
+                System.err.println("ERROR: Exception closing bank socket during shutdown: " + e.getMessage());
+            }
+        }
+        System.out.println("INFO: Auction House " + getName() + " shutdown complete.");
     }
 }
+
