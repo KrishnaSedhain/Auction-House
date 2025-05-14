@@ -137,18 +137,18 @@ public class Agent {
         }
         AuctionHouseInfo info = auctionHouses.get(auctionAccount);
         if (info == null) throw new IOException("Unknown auction house");
-        Socket socket = new Socket();
-        System.out.println(info.host+" "+info.port);
+        Socket accountSocket = new Socket();
         try {
-            socket.connect(new InetSocketAddress(info.host, info.port), 5000);
-        } catch (IOException e) {
-            controller.showNotification("Failed to connect to auction house: " + e.getMessage());
+            accountSocket.connect(new InetSocketAddress(info.host,info.port));
+       }
+        catch (IOException e) {
+            controller.showNotification("Failed connection to auction house: " + e.getMessage());
             return;
         }
-        PrintWriter out = new PrintWriter(socket.getOutputStream(), true);
-        BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+        PrintWriter out = new PrintWriter(accountSocket.getOutputStream(), true);
+        BufferedReader in = new BufferedReader(new InputStreamReader(accountSocket.getInputStream()));
         out.println("AGENT " + accountNumber);
-        AuctionHouseConnection conn = new AuctionHouseConnection(socket, out, in, this, auctionAccount);
+        AuctionHouseConnection conn = new AuctionHouseConnection(accountSocket, out, in, this, auctionAccount);
         auctionConnections.put(auctionAccount, conn);
         new Thread(conn).start();
         out.println("GET_ITEMS");

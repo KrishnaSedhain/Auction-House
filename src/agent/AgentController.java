@@ -34,7 +34,6 @@ public class AgentController {
     private TableView<Item> itemTableView;
     private TextField bidAmountField;
     private Button placeBidButton;
-    private Label totalBalanceLabel;
     private Label availableBalanceLabel;
     private TextArea notificationArea;
     private Map<String, ObservableList<Item>> auctionItems = new HashMap<>();
@@ -83,7 +82,6 @@ public class AgentController {
                 ObservableList<Item> items = auctionItems.getOrDefault(newVal, FXCollections.observableArrayList());
                 itemTableView.setItems(items);
                 try {
-                    System.out.println(newVal);
                     agent.connectToAuctionHouse(newVal);
                 } catch (IOException e) {
                     showNotification("Failed to connect to auction house: " + e.getMessage());
