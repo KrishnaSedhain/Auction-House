@@ -55,11 +55,11 @@ public class AuctionHouseConfigGUI extends Application implements AuctionHouseLi
     private void showConnectionScene() {
         Label hostLbl = new Label("Bank IP Address:");
         TextField hostField = new TextField();
-        hostField.setPromptText("e.g. 192.168.1.100");
+        hostField.setPromptText("0.0.0.0");
 
         Label portLbl = new Label("Bank Port:");
         TextField portField = new TextField();
-        portField.setPromptText("e.g. 9625");
+        portField.setPromptText("5000");
 
         Button connectBtn = new Button("Connect to Bank");
         connectBtn.setOnAction(e -> {
