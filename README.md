@@ -10,8 +10,10 @@ auction house and bank has been made by Krishna, Bivek and Roman respectively.
 ## Features
 
 ###  Bank 
-Central server managing accounts and auction house information.
-
+The Bank service is the backbone of the system, providing secure account management and financial operations. It allows 
+users to open and close accounts, register or deregister auction houses in its directory, and manage funds by blocking, 
+unblocking, or transferring them when bids are placed or auctions conclude. Agents and auction houses can query their 
+total and available balances at any time, and the Bank maintains an up-to-date list of all active auction houses for discovery.
 
 
 ### Agent
@@ -27,3 +29,11 @@ The Autobidding Agent automates bidding by randomly selecting items within its b
 highs or minimums. It runs background processes without a UI, polls for auction updates continuously, and exits only when 
 funds are exhausted or no auctions remain active. Multiple instances can simulate competitive bidding environments.
 
+
+### Auction House
+Each Auction House is a standalone server that maintains a catalog of items, each governed by its own countdown timer.
+It accepts bids from connected agents—enforcing minimum bid increments and rejecting invalid or late offers—and notifies
+participants when they’ve been outbid, when they win an auction, or when an auction closes. The system persists every 
+item’s status to a CSV file upon change, and a built‑in JavaFX Configuration & Monitoring GUI allows administrators 
+to register multiple houses with the Bank and observe live auction activity, including open items, the most recently 
+closed item, and each house’s active or inactive status.

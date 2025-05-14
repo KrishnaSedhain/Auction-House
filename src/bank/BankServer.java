@@ -3,7 +3,26 @@ package bank;
 import java.io.*;
 import java.net.*;
 
+/**
+ * Entry point for the Bank server application. Listens for incoming client
+ * connections and spawns a handler thread for each, using BankClientHandler
+ * to process commands. Configures the server socket to reuse its address and
+ * binds to the specified host and port.
+ *
+ * Authors:
+ *   Bivek Sharma Panthi
+ *   Krishna Sedhain
+ *   Roman Balayer
+ */
 public class BankServer {
+
+    /**
+     * Main method to start the Bank server. Configures and opens a ServerSocket,
+     * then continuously accepts new client connections until interrupted or closed.
+     * Each connection is handled in its own thread using BankClientHandler.
+     *
+     * @param args command-line arguments (unused)
+     */
     public static void main(String[] args) {
         String host = "0.0.0.0";
         int port = 5000;
@@ -14,13 +33,12 @@ public class BankServer {
         try {
             serverSocket = new ServerSocket();
             serverSocket.setReuseAddress(true);
-            serverSocket.bind(new InetSocketAddress("0.0.0.0", port), 50);
+            serverSocket.bind(new InetSocketAddress(host, port), 50);
             System.out.println("Bank running on " + host + ":" + port);
 
-            // Loop *can* exit if the socket is closed (or the thread is interrupted)
+            // Continuously accept client connections
             while (!Thread.currentThread().isInterrupted()
                     && !serverSocket.isClosed()) {
-
                 Socket clientSocket = serverSocket.accept();
                 new Thread(new BankClientHandler(clientSocket, bank)).start();
             }
@@ -30,7 +48,7 @@ public class BankServer {
             e.printStackTrace();
 
         } finally {
-            // ensure the server socket is always closed
+            // Ensure the server socket is closed on shutdown
             if (serverSocket != null && !serverSocket.isClosed()) {
                 try {
                     serverSocket.close();
