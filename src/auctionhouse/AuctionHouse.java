@@ -1,5 +1,7 @@
 package auctionhouse;
 
+import bank.BankClientHandler;
+
 import java.io.*;
 import java.net.*;
 import java.util.*;
@@ -119,17 +121,21 @@ public class AuctionHouse {
      * @throws IOException if the server socket cannot be created
      */
     private void startServer(int port) throws IOException {
-        ServerSocket serverSocket = new ServerSocket(
-                port, 50, InetAddress.getByName("0.0.0.0")
-        );
+        ServerSocket serverSocket = new ServerSocket();
+        serverSocket.setReuseAddress(true);
+        serverSocket.bind(new InetSocketAddress("0.0.0.0",port));
         System.out.println(
                 "Auction House " + (name != null && !name.isEmpty() ? name : accountNumber)
                         + " running on port " + port
         );
-        System.out.println(serverSocket.getInetAddress().getHostAddress());
         new Thread(() -> {
             try {
-                while (true) {
+//                while (true) {
+//                    Socket clientSocket = serverSocket.accept();
+//                    new Thread(new AgentHandler(clientSocket, this)).start();
+//                }
+                while (!Thread.currentThread().isInterrupted()
+                        && !serverSocket.isClosed()) {
                     Socket clientSocket = serverSocket.accept();
                     new Thread(new AgentHandler(clientSocket, this)).start();
                 }

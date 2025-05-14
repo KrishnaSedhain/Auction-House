@@ -181,7 +181,7 @@ public class AuctionHouseConfigGUI extends Application implements AuctionHouseLi
      * launches monitoring windows, and then shows a summary table.
      */
     private void processConfigs() {
-        houseNames.clear();
+//        houseNames.clear();
         Iterator<ItemConfig> it = configs.iterator();
         for (int i = 0; i < houseItemCounts.size(); i++) {
             int itemsCount = houseItemCounts.get(i);
