@@ -2,8 +2,7 @@ package agent;
 
 import auctionhouse.Item;
 import bank.AuctionHouseInfo;
-import javafx.application.Platform;
-import javafx.collections.ObservableList;
+import java.net.InetSocketAddress;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -87,8 +86,14 @@ public class Agent {
         }
         AuctionHouseInfo info = auctionHouses.get(auctionAccount);
         if (info == null) throw new IOException("Unknown auction house");
-        Socket socket = new Socket(info.host, info.port);
-        System.out.println(info.host+" "+info.port);
+        Socket socket = new Socket();
+        try {
+            socket.connect(new InetSocketAddress(info.host, info.port), 5000); // 5 second timeout
+        } catch (IOException e) {
+            System.err.println("Connection to " + info.host + ":" + info.port + " failed: " + e.getMessage());
+            controller.showNotification("Failed to connect to auction house: " + e.getMessage());
+            return;
+        }
         PrintWriter out = new PrintWriter(socket.getOutputStream(), true);
         BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
         out.println("AGENT " + accountNumber);

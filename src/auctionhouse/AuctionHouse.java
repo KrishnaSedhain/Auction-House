@@ -64,10 +64,14 @@ public class AuctionHouse {
 
         System.out.println("Auction House " + (name != null && !name.isEmpty() ? name : accountNumber)
                 + " running on port " + port);
+
         new Thread(() -> {
             try {
                 while (true) {
+                    System.out.println("Waiting for incoming agent connection...");
                     Socket clientSocket = serverSocket.accept();
+                    System.out.println("Accepted connection from " + clientSocket.getInetAddress() + ":" + clientSocket.getPort());
+
                     new Thread(new AgentHandler(clientSocket, this)).start();
                 }
             } catch (IOException e) {
@@ -77,6 +81,7 @@ public class AuctionHouse {
             }
         }).start();
     }
+
 
     public synchronized void placeBid(int agentAccount, String itemId, double amount) {
         Item item = items.stream().filter(i ->
