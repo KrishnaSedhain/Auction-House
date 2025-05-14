@@ -83,6 +83,7 @@ public class AgentController {
                 ObservableList<Item> items = auctionItems.getOrDefault(newVal, FXCollections.observableArrayList());
                 itemTableView.setItems(items);
                 try {
+                    System.out.println(newVal);
                     agent.connectToAuctionHouse(newVal);
                 } catch (IOException e) {
                     showNotification("Failed to connect to auction house: " + e.getMessage());

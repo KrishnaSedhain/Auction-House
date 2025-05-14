@@ -36,7 +36,7 @@ public class AuctionHouseConfigGUI extends Application implements AuctionHouseLi
     private final Map<AuctionHouse, HouseMonitor> monitors = new HashMap<>();
     private final List<TextField> houseNameFields = new ArrayList<>();
     private final List<String> houseNames = new ArrayList<>();
-
+    private int nextPort = 10000;
     /**
      * Entry point for JavaFX application. Shows the initial connection scene.
      * @param primaryStage the main application window
@@ -188,9 +188,9 @@ public class AuctionHouseConfigGUI extends Application implements AuctionHouseLi
             String houseName = houseNameFields.get(i).getText().trim();
             if (houseName.isEmpty()) houseName = "House " + (i+1);
             houseNames.add(houseName);
-            int nextPort = 10000 + i;
+            int port = nextPort++;
             try {
-                AuctionHouse ah = new AuctionHouse(bankHost, bankPort, nextPort, houseName);
+                AuctionHouse ah = new AuctionHouse(bankHost, bankPort, port, houseName);
                 ah.clearItems();
                 for (int k = 0; k < itemsCount; k++) {
                     ItemConfig ic = it.next();

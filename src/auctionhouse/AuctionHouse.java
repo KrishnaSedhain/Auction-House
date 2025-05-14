@@ -80,6 +80,7 @@ public class AuctionHouse {
         bankIn  = new BufferedReader(new InputStreamReader(bankSocket.getInputStream()));
         try (Socket temp = new Socket(bankHost, bankPort)) {
             myHost = temp.getLocalAddress().getHostAddress();
+            System.out.println(myHost);
         }
         accountNumber = Integer.parseInt(
                 String.valueOf(System.currentTimeMillis()).substring(6)
@@ -125,6 +126,7 @@ public class AuctionHouse {
                 "Auction House " + (name != null && !name.isEmpty() ? name : accountNumber)
                         + " running on port " + port
         );
+        System.out.println(serverSocket.getInetAddress().getHostAddress());
         new Thread(() -> {
             try {
                 while (true) {

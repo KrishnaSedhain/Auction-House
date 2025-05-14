@@ -138,6 +138,7 @@ public class Agent {
         AuctionHouseInfo info = auctionHouses.get(auctionAccount);
         if (info == null) throw new IOException("Unknown auction house");
         Socket socket = new Socket();
+        System.out.println(info.host+" "+info.port);
         try {
             socket.connect(new InetSocketAddress(info.host, info.port), 5000);
         } catch (IOException e) {
