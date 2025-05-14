@@ -88,6 +88,7 @@ public class Agent {
         if (info == null) throw new IOException("Unknown auction house");
         Socket socket = new Socket();
         try {
+            System.out.println(info.host);
             socket.connect(new InetSocketAddress(info.host, info.port), 5000); // 5 second timeout
         } catch (IOException e) {
             System.err.println("Connection to " + info.host + ":" + info.port + " failed: " + e.getMessage());
@@ -96,6 +97,7 @@ public class Agent {
         }
         PrintWriter out = new PrintWriter(socket.getOutputStream(), true);
         BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+        out.flush();
         out.println("AGENT " + accountNumber);
         AuctionHouseConnection conn = new AuctionHouseConnection(socket, out, in, this, auctionAccount);
         auctionConnections.put(auctionAccount, conn);
