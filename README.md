@@ -37,3 +37,16 @@ participants when they’ve been outbid, when they win an auction, or when an au
 item’s status to a CSV file upon change, and a built‑in JavaFX Configuration & Monitoring GUI allows administrators 
 to register multiple houses with the Bank and observe live auction activity, including open items, the most recently 
 closed item, and each house’s active or inactive status.
+
+### Features to be Implemented in Future
+
+### How to Run
+1. Run the Bank.jar `java -jar Bank.jar` or run directly from the IDE BankServer.java
+2. Run the AuctionHouse.jar `java -jar AuctionHouse.jar` or run directly from IDE AuctionHouseConfigGUI.java and the BankIP should be your Lan IP address of the machine where your BankServer is running and Port is 5000. If you are running BankServer and AuctionHouseConfigGUI in same machine then you can just type localhost in BankIP option.
+3. Run the Agent.jar `java -jar Agent.jar` or run directly from IDE AgentGUI.java and the BankIP should be your Lan IP address as mentioned in AuctionHouse and Port should be 5000.
+4. (Optional Testing) You can run for your test case AutoBidding.jar `java -jar AutoBidding.jar`or run directly from IDE AutoBiddingAgent.jar and further prompt entry should be same as mentioned in AgentGUI and AuctionHouseConfigGUI.
+
+### Known Bugs
+1. When running AutoBidding Agent and if there are no items in AuctionHouse then it will show error of NullPointerException.
+2. Sometimes while adding more auctionhouse in AuctionHouseConfigGUI then the house order showing is GUI is incorrect.
+3. Sometimes it doesn't run on multiple device because it doesn't account for potential outgoing connection maybe due to device TCP port block or firewall block.
