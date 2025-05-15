@@ -39,6 +39,10 @@ to register multiple houses with the Bank and observe live auction activity, inc
 closed item, and each house’s active or inactive status.
 
 ### Features to be Implemented in Future
+1. Send winning notifications or outbid alerts via email or desktop notifications for user-controlled agents.
+2. Allow agents to search or filter auction items by name, category, or price range to improve usability.
+3. Integrate basic authentication (username/password) for Agents and Auction Houses to enhance security and accountability.
+4. Add a detailed bid history view for agents and auction houses, along with persistent logs of all events for auditing and debugging.
 
 ### How to Run
 1. Run the Bank.jar `java -jar Bank.jar` or run directly from the IDE BankServer.java
