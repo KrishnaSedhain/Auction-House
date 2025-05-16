@@ -54,3 +54,9 @@ closed item, and each house’s active or inactive status.
 1. When running AutoBidding Agent and if there are no items in AuctionHouse then it will show error of NullPointerException.
 2. Sometimes while adding more auctionhouse in AuctionHouseConfigGUI then the house order showing is GUI is incorrect.
 3. Sometimes it doesn't run on multiple device because it doesn't account for potential outgoing connection maybe due to device TCP port block or firewall block.
+
+
+@authors
+Bivek Sharma Panthi,
+Krishna Sedhain and
+Roman Balayar
